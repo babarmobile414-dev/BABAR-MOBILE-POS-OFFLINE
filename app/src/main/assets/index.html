@@ -40,7 +40,7 @@
 <div id="duroodReply" style="font-weight:700;color:#12623d;min-height:22px"></div>
 <div style="font-size:18px;font-weight:900;color:#123b83">درودِ ابراہیمی</div>
 <div class="durood">اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَعَلَىٰ آلِ مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَىٰ إِبْرَاهِيمَ وَعَلَىٰ آلِ إِبْرَاهِيمَ، إِنَّكَ حَمِيدٌ مَجِيدٌ۔<br><br>اللَّهُمَّ بَارِكْ عَلَىٰ مُحَمَّدٍ وَعَلَىٰ آلِ مُحَمَّدٍ، كَمَا بَارَكْتَ عَلَىٰ إِبْرَاهِيمَ وَعَلَىٰ آلِ إِبْرَاهِيمَ، إِنَّكَ حَمِيدٌ مَجِيدٌ۔</div>
-<div class="welcome-actions"><a href="https://youtube.com/@technicalmundda595?si=1cvncfVyj4g8UH1x" target="_blank" rel="noopener">▶ YouTube Channel</a><a class="wa" href="https://wa.me/923056673257" target="_blank" rel="noopener">WhatsApp</a></div>
+<div class="welcome-actions"><a href="https://youtube.com/@technicalmundda595?si=1cvncfVyj4g8UH1x" target="_self" rel="noopener">▶ YouTube Channel</a><a class="wa" href="https://wa.me/923056673257" target="_self" rel="noopener">WhatsApp</a></div>
 <button class="primary continue" type="button" onclick="openAccountScreen()">Continue / آگے بڑھیں</button>
 <div class="dev-credit">App Development • Babar Mobile 57/GD SWL<br>Developer: Babar Nazeer</div>
 </div></div>
@@ -155,7 +155,7 @@
 
 <section id="expense" class="page hidden"><div class="panel"><h3>Add Expense</h3><form id="expenseForm" class="form"><label>Description<input required name="desc" placeholder="Shop rent, tea, transport"></label><label>Amount (Rs.)<input required name="amount" type="number" min="0" step=".01"></label><label>Date<input required name="date" type="date"></label><button class="primary wide">Save Expense</button></form></div><div class="panel"><h3>Expense History</h3><div id="expenseTable"></div></div></section>
 <section id="reports" class="page hidden"><div class="panel"><h3>Business Reports</h3><label>Choose period<select id="period"><option value="day">Today</option><option value="month">This Month</option><option value="year">This Year</option><option value="all">All Time</option></select></label><div id="reportData"></div></div></section>
-<section id="profile" class="page hidden"><div class="panel"><h3>Shop Profile / دکان کی معلومات</h3><form id="profileForm" class="form"><label>Shop name<input name="shop" required></label><label>Owner name<input name="owner" required></label><label>Mobile number<input name="phone" required></label><label>Shop address<input name="address"></label><label>Shop logo / photo<input name="logo" type="file" accept="image/*"></label><button class="primary wide">Save Shop Details</button></form><p class="muted">یہ معلومات آپ کے بل پر بھی استعمال ہوں گی۔</p></div><div class="panel"><h3>About Developer</h3><p><b>Developed by Babar Mobile</b></p><p><a href="https://youtube.com/@technicalmundda595?si=1cvncfVyj4g8UH1x" target="_blank">YouTube Channel</a> · <a href="https://wa.me/923056673257" target="_blank">WhatsApp</a></p></div></section>
+<section id="profile" class="page hidden"><div class="panel"><h3>Shop Profile / دکان کی معلومات</h3><form id="profileForm" class="form"><label>Shop name<input name="shop" required></label><label>Owner name<input name="owner" required></label><label>Mobile number<input name="phone" required></label><label>Shop address<input name="address"></label><label>Shop logo / photo<input name="logo" type="file" accept="image/*"></label><button class="primary wide">Save Shop Details</button></form><p class="muted">یہ معلومات آپ کے بل پر بھی استعمال ہوں گی۔</p></div><div class="panel"><h3>About Developer</h3><p><b>Developed by Babar Mobile</b></p><p><a href="https://youtube.com/@technicalmundda595?si=1cvncfVyj4g8UH1x" target="_self">YouTube Channel</a> · <a href="https://wa.me/923056673257" target="_self">WhatsApp</a></p></div></section>
 <section id="backup" class="page hidden"><div class="panel"><h3>Data Backup</h3><p class="muted">Export a copy of your complete shop record as JSON. Keep it safe. Import it on this or another device to restore.</p><button class="primary" onclick="exportData()">Download Backup</button> <label style="display:block;margin-top:14px">Restore backup<input type="file" id="restoreFile" accept=".json,application/json"></label><p class="muted">Automatic online/cloud sync needs a secure cloud account and backend setup; it is not active in this first prototype.</p></div></section>
 </div>
 </div>
@@ -376,5 +376,32 @@ if(loginFormEl){
     loadShop(username);
   });
 }
+
+
+// V6: Shop profile editor and persistent logo upload.
+function fillProfileForm(){
+  const f=document.getElementById('profileForm'); if(!f) return;
+  const p=shopProfile||{};
+  ['shop','owner','phone','address'].forEach(k=>{if(f.elements[k]) f.elements[k].value=p[k]||'';});
+}
+(function bindProfileFormV6(){
+  const f=document.getElementById('profileForm'); if(!f) return;
+  f.addEventListener('submit',function(e){
+    e.preventDefault();
+    const data=new FormData(f);
+    const file=f.elements.logo && f.elements.logo.files && f.elements.logo.files[0];
+    const saveProfile=(logo)=>{
+      shopProfile={...(shopProfile||{}),shop:String(data.get('shop')||'').trim(),owner:String(data.get('owner')||'').trim(),phone:String(data.get('phone')||'').trim(),address:String(data.get('address')||'').trim()};
+      if(logo) shopProfile.logo=logo;
+      if(activeShop) localStorage.setItem('babarpos_profile_'+activeShop,JSON.stringify(shopProfile));
+      applyShopProfile();
+      alert('دکان کی معلومات محفوظ ہو گئیں۔');
+    };
+    if(file){
+      if(file.size>2*1024*1024){alert('لوگو کی تصویر 2 MB سے چھوٹی منتخب کریں۔');return;}
+      const reader=new FileReader(); reader.onload=()=>saveProfile(String(reader.result||'')); reader.onerror=()=>alert('تصویر محفوظ نہیں ہو سکی۔'); reader.readAsDataURL(file);
+    } else saveProfile(null);
+  });
+})();
 
 </script></body></html>
