@@ -161,6 +161,18 @@
 </div>
 <script>
 const $=s=>document.querySelector(s), money=n=>'Rs. '+Number(n||0).toLocaleString('en-PK',{maximumFractionDigits:2}), today=()=>new Date().toISOString().slice(0,10);
+
+// Navigation for the POS sections (required by the dashboard tabs).
+function tab(name){
+  document.querySelectorAll('.page').forEach(page=>page.classList.toggle('hidden', page.id!==name));
+  document.querySelectorAll('#tabs [data-tab]').forEach(button=>button.classList.toggle('active', button.dataset.tab===name));
+  const target=document.getElementById(name);
+  if(target) target.scrollIntoView({behavior:'smooth',block:'start'});
+}
+document.getElementById('tabs').addEventListener('click',function(event){
+  const button=event.target.closest('[data-tab]');
+  if(button) tab(button.dataset.tab);
+});
 let activeShop=null, shopProfile={};
 const emptyDb=()=>({items:[],purchases:[],sales:[],expenses:[],repairs:[],invoices:[]});
 let db=emptyDb();
