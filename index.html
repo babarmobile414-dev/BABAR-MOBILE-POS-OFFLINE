@@ -95,9 +95,12 @@
 <label>Parts cost (Rs.)<input required name="partsCost" type="number" min="0" step=".01" value="0"></label>
 <label>Labour charge (Rs.)<input required name="labour" type="number" min="0" step=".01" value="0"></label>
 <label>Total customer bill (Rs.)<input required name="charge" type="number" min="0" step=".01"></label>
-<label>Status<select name="status"><option>Received</option><option>In Progress</option><option>Ready</option><option>Delivered</option></select></label>
+<label>Repair Status<select name="status"><option>Received</option><option>In Progress</option><option>Ready</option><option>Delivered</option></select></label>
+<label>Payment Status<select name="paymentStatus"><option value="Unpaid">Unpaid</option><option value="Partially Paid">Partially Paid</option><option value="Paid">Paid</option></select></label>
 <label>Date<input required name="date" type="date"></label>
-<button class="primary wide">Save Repair Job</button>
+<input type="hidden" name="repairId">
+<button class="primary wide" id="repairSubmitBtn">Save Repair Job</button>
+<button type="button" class="danger wide hidden" id="cancelRepairEdit">Cancel Edit</button>
 </form><p class="muted">Repair profit = customer bill − parts cost. Labour is included in the profit calculation.</p>
 </div>
 <div class="panel"><h3>Repair History</h3><div id="repairTable"></div></div>
@@ -224,7 +227,34 @@ $('#itemForm').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),data
 $('#purchaseForm').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),i=db.items.find(x=>x.id==f.get('item')),q=+f.get('qty'),c=+f.get('cost');if(!i)return alert('Please add/select an item');i.cost=c;i.qty+=q;db.purchases.unshift({date:f.get('date'),name:i.name,qty:q,cost:c,total:q*c,supplier:f.get('supplier')});e.target.reset();$('#purchaseForm [name=date]').value=today();save()};
 $('#saleForm').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),i=db.items.find(x=>x.id==f.get('item')),q=+f.get('qty'),p=+f.get('price');if(!i)return alert('Please add/select an item');if(q>i.qty)return alert('Not enough stock. Available: '+i.qty);i.qty-=q;db.sales.unshift({date:f.get('date'),name:i.name,qty:q,cost:i.cost,price:p,total:q*p,profit:q*(p-i.cost),customer:f.get('customer')});e.target.reset();$('#saleForm [name=date]').value=today();save()};
 
-$('#repairForm').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),partsCost=+f.get('partsCost'),charge=+f.get('charge');db.repairs.unshift({date:f.get('date'),customer:f.get('customer'),phone:f.get('phone'),model:f.get('model'),fault:f.get('fault'),parts:f.get('parts'),partsCost,labour:+f.get('labour'),charge,status:f.get('status'),profit:charge-partsCost});e.target.reset();$('#repairForm [name=date]').value=today();save()};
+$('#repairForm').onsubmit=e=>{
+ e.preventDefault();
+ let f=new FormData(e.target),partsCost=+f.get('partsCost'),charge=+f.get('charge'),id=f.get('repairId');
+ let repair={id:id||String(Date.now()),date:f.get('date'),customer:f.get('customer'),phone:f.get('phone'),model:f.get('model'),fault:f.get('fault'),parts:f.get('parts'),partsCost,labour:+f.get('labour'),charge,status:f.get('status'),paymentStatus:f.get('paymentStatus')||'Unpaid',profit:charge-partsCost};
+ if(id){let index=db.repairs.findIndex(r=>String(r.id)===String(id));if(index>=0)db.repairs[index]=repair;}
+ else db.repairs.unshift(repair);
+ resetRepairForm();save();
+};
+function resetRepairForm(){
+ $('#repairForm').reset();$('#repairForm [name=date]').value=today();$('#repairForm [name=repairId]').value='';
+ $('#repairSubmitBtn').textContent='Save Repair Job';$('#cancelRepairEdit').classList.add('hidden');
+}
+function editRepair(id){
+ let r=db.repairs.find((x,i)=>String(x.id??('legacy-'+i))===String(id));if(!r)return;
+ if(!r.id){r.id=String(id);}
+ let f=$('#repairForm');
+ ['customer','phone','model','fault','parts','partsCost','labour','charge','status','date'].forEach(k=>{if(f.elements[k])f.elements[k].value=r[k]??'';});
+ f.elements.paymentStatus.value=r.paymentStatus||'Unpaid';f.elements.repairId.value=r.id;
+ $('#repairSubmitBtn').textContent='Update Repair Job';$('#cancelRepairEdit').classList.remove('hidden');
+ f.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function deleteRepair(id){
+ let index=db.repairs.findIndex((r,i)=>String(r.id??('legacy-'+i))===String(id));if(index<0)return;
+ let r=db.repairs[index];
+ if(!confirm('کیا آپ واقعی یہ Repair Job ڈیلیٹ کرنا چاہتے ہیں؟'))return;
+ db.repairs.splice(index,1);save();
+}
+$('#cancelRepairEdit').onclick=resetRepairForm;
 
 
 $('#invoiceDistrict').addEventListener('change',e=>{const loc=$('#invoiceLocality');const suggestions=$('#sahiwalVillageSelect');const isSahiwal=e.target.value==='Sahiwal';suggestions.hidden=!isSahiwal;suggestions.value='';loc.value='';loc.placeholder=isSahiwal?'Choose above or type any Sahiwal village / area':'Type city, village, office or branch';});
@@ -289,7 +319,7 @@ function matches(d,p){let t=today();return p==='day'?d===t:p==='month'?d?.slice(
 function render(){opts('#saleItem');opts('#purchaseItem');$('#stockUnits').textContent=db.items.reduce((a,i)=>a+i.qty,0);$('#stockValue').textContent=money(db.items.reduce((a,i)=>a+i.qty*i.cost,0));let ts=db.sales.filter(s=>s.date===today());$('#todaySales').textContent=money(ts.reduce((a,s)=>a+s.total,0));$('#todayProfit').textContent=money(ts.reduce((a,s)=>a+s.profit,0));$('#itemTable').innerHTML=table(db.items.map(i=>`<tr><td>${esc(i.name)}<br><span class="muted">${esc(i.category||'')} ${i.sku?'· '+esc(i.sku):''}</span></td><td>${i.qty}</td><td>${money(i.cost)}</td><td>${money(i.price)}</td><td>${money(i.qty*i.cost)}</td><td><button class="primary" onclick="editItem('${String(i.id).replace(/'/g, '')}')">Edit</button> <button class="danger" onclick="deleteItem('${String(i.id).replace(/'/g, '')}')">Delete</button></td></tr>`),['Item','Qty','Purchase','Sale','Stock value','Actions']);$('#purchaseTable').innerHTML=table(db.purchases.map(p=>`<tr><td>${p.date}</td><td>${esc(p.name)}</td><td>${p.qty}</td><td>${money(p.cost)}</td><td>${money(p.total)}</td><td>${esc(p.supplier)}</td></tr>`),['Date','Item','Qty','Unit cost','Total','Supplier']);$('#saleTable').innerHTML=table(db.sales.map(s=>`<tr><td>${s.date}</td><td>${esc(s.name)}</td><td>${s.qty}</td><td>${money(s.price)}</td><td>${money(s.total)}</td><td>${money(s.profit)}</td></tr>`),['Date','Item','Qty','Unit sale','Total','Gross profit']);
 $('#invoiceTable').innerHTML=table(db.invoices.map(inv=>`<tr><td>${esc(inv.number)}<br>${esc(inv.date)}</td><td>${esc(inv.client)}</td><td>${money(inv.total)}</td><td>${money(inv.total-inv.received)}</td><td>${esc(inv.status)}</td><td><button class="primary" onclick="openInvoice(${inv.id})">View / PDF</button> <button class="primary" onclick="shareInvoice(${inv.id})">WhatsApp</button> <button class="danger" onclick="deleteInvoice('${String(inv.id)}')">Delete</button></td></tr>`),['Invoice','Customer','Total','Balance','Status','Actions']);
 
-$('#repairTable').innerHTML=table(db.repairs.map(r=>`<tr><td>${r.date}</td><td>${esc(r.customer)}<br><span class="muted">${esc(r.phone)}</span></td><td>${esc(r.model)}</td><td>${esc(r.fault)}<br><span class="muted">${esc(r.parts)}</span></td><td>${esc(r.status)}</td><td>${money(r.charge)}</td><td>${money(r.profit)}</td></tr>`),['Date','Customer','Model','Problem / Parts','Status','Bill','Profit']);$('#expenseTable').innerHTML=table(db.expenses.map(x=>`<tr><td>${x.date}</td><td>${esc(x.desc)}</td><td>${money(x.amount)}</td></tr>`),['Date','Description','Amount']);$('#recent').innerHTML=table(db.sales.slice(0,5).map(s=>`<tr><td>${s.date}</td><td>${esc(s.name)}</td><td>${s.qty}</td><td>${money(s.total)}</td></tr>`),['Date','Item','Qty','Sale']);report()}
+$('#repairTable').innerHTML=table(db.repairs.map((r,i)=>{let rid=String(r.id??('legacy-'+i));return `<tr><td>${esc(r.date)}</td><td>${esc(r.customer)}<br><span class="muted">${esc(r.phone)}</span></td><td>${esc(r.model)}</td><td>${esc(r.fault)}<br><span class="muted">${esc(r.parts)}</span></td><td>${esc(r.status)}</td><td><span class="pill">${esc(r.paymentStatus||'Unpaid')}</span></td><td>${money(r.charge)}</td><td>${money(r.profit)}</td><td><button class="primary" onclick="editRepair('${rid}')">Edit</button> <button class="danger" onclick="deleteRepair('${rid}')">Delete</button></td></tr>`}),['Date','Customer','Model','Problem / Parts','Repair Status','Payment','Bill','Profit','Actions']);$('#expenseTable').innerHTML=table(db.expenses.map(x=>`<tr><td>${x.date}</td><td>${esc(x.desc)}</td><td>${money(x.amount)}</td></tr>`),['Date','Description','Amount']);$('#recent').innerHTML=table(db.sales.slice(0,5).map(s=>`<tr><td>${s.date}</td><td>${esc(s.name)}</td><td>${s.qty}</td><td>${money(s.total)}</td></tr>`),['Date','Item','Qty','Sale']);report()}
 function report(){let p=$('#period').value||'day',s=db.sales.filter(x=>matches(x.date,p)),b=db.purchases.filter(x=>matches(x.date,p)),ex=db.expenses.filter(x=>matches(x.date,p)),rr=db.repairs.filter(x=>matches(x.date,p));let sales=s.reduce((a,x)=>a+x.total,0),profit=s.reduce((a,x)=>a+x.profit,0),repairIncome=rr.reduce((a,x)=>a+x.charge,0),repairProfit=rr.reduce((a,x)=>a+x.profit,0),purch=b.reduce((a,x)=>a+x.total,0),expense=ex.reduce((a,x)=>a+x.amount,0);$('#reportData').innerHTML=[['Product sales',money(sales)],['Product gross profit',money(profit)],['Repair income',money(repairIncome)],['Repair profit',money(repairProfit)],['Combined gross profit',money(profit+repairProfit)],['Purchases',money(purch)],['Expenses',money(expense)],['Profit after recorded expenses',money(profit+repairProfit-expense)],['Number of product sales',s.length],['Repair jobs',rr.length]].map(x=>`<div class="reportline"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')+'<h3 style="margin-top:18px">Items sold</h3>'+table(Object.entries(s.reduce((a,x)=>(a[x.name]=(a[x.name]||0)+x.qty,a),{})).map(([n,q])=>`<tr><td>${esc(n)}</td><td>${q}</td></tr>`),['Item','Qty sold'])}
 
 let calcExpr='';
